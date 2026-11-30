@@ -12693,7 +12693,15 @@ function navigateToLinkedReportAction(
         const routeBelow = rhpIndex > 0 ? rhpState?.routes.at(rhpIndex - 1) : undefined;
         const routeBelowParams = routeBelow?.params as {reportID?: string} | undefined;
 
-        if (routeBelow?.key && routeBelowParams?.reportID === ancestor.report.reportID) {
+        const routeBelowReport = deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${routeBelowParams?.reportID}`];
+        const isRouteBelowParentReport =
+            routeBelow?.key &&
+            (routeBelowParams?.reportID === ancestor.report.reportID ||
+                routeBelowParams?.reportID === ancestor.report.parentReportID ||
+                (routeBelow?.name === SCREENS.RIGHT_MODAL.SEARCH_REPORT &&
+                    (isOneTransactionReport(routeBelowReport) || routeBelowParams?.reportID === getDisplayedReportID(ancestor.report.reportID, isOffline))));
+
+        if (isRouteBelowParentReport && routeBelow?.key) {
             Navigation.setParams({reportActionID: ancestor.reportAction.reportActionID}, routeBelow.key, rhpState?.key);
             Navigation.goBack();
             return;

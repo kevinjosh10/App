@@ -349,9 +349,10 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
             });
 
     if (type === CONST.ONYX_UPDATE_TYPES.HTTPS && request && response) {
-        // A catch-up response newer than the staged WRITE updates joins them in the queue, so the deferred flush applies
-        // them in server order instead of rewinding keys the catch-up already moved forward.
-        const shouldQueueBehindStagedWrites = isCatchUpRequest && !isQueuedOnyxUpdatesEmpty() && Number(lastUpdateID) >= lastUpdateIDPendingWriteFlush;
+        // Any catch-up response that arrives while WRITE updates are staged in memory must join the queue.
+        // Bypassing the queue when lastUpdateID < lastUpdateIDPendingWriteFlush causes stale pre-write server
+        // snapshots (e.g. from background rule evaluations) to immediately overwrite optimistic UI state.
+        const shouldQueueBehindStagedWrites = isCatchUpRequest && !isQueuedOnyxUpdatesEmpty();
         const shouldQueueUpdates = request.data?.apiRequestType === CONST.API_REQUEST_TYPE.WRITE || shouldQueueBehindStagedWrites;
         const applyPromise = applyHTTPSOnyxUpdates(request, response, Number(lastUpdateID), shouldQueueUpdates).then((appliedResponse) => {
             // Reconnects deliver the server changes this client missed, so they tell Search about them like Pusher would.
