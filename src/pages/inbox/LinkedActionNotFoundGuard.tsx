@@ -1,4 +1,5 @@
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useOneTransactionThreadReportID from '@hooks/useOneTransactionThreadReportID';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
@@ -59,18 +60,28 @@ function LinkedActionNotFoundGate({reportActionIDFromRoute}: LinkedActionNotFoun
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
-    const [isLoadingInitialReportActions = true] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportIDFromRoute}`, {
+    const oneTransactionThreadReportID = useOneTransactionThreadReportID(reportIDFromRoute);
+    const [isLoadingReportActions = true] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportIDFromRoute}`, {
         selector: isLoadingInitialReportActionsSelector,
     });
-    const [linkedAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportIDFromRoute}`, {
+    const [isLoadingThreadActions = true] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${oneTransactionThreadReportID}`, {
+        selector: isLoadingInitialReportActionsSelector,
+    });
+    const isLoadingInitialReportActions = oneTransactionThreadReportID ? isLoadingReportActions || isLoadingThreadActions : isLoadingReportActions;
+
+    const [linkedActionFromReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportIDFromRoute}`, {
         selector: (actions: OnyxEntry<ReportActions>) => getReportActionByIDSelector(actions, reportActionIDFromRoute),
     });
+    const [linkedActionFromThread] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${oneTransactionThreadReportID}`, {
+        selector: (actions: OnyxEntry<ReportActions>) => getReportActionByIDSelector(actions, reportActionIDFromRoute),
+    });
+    const linkedAction = linkedActionFromReport ?? linkedActionFromThread;
     const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
 
     const isReportArchived = useReportIsArchived(reportIDFromRoute);
 
     // --- Linked action status ---
-    const actionReportID = linkedAction?.reportID ?? reportIDFromRoute;
+    const actionReportID = linkedAction?.reportID ?? (linkedActionFromThread ? oneTransactionThreadReportID : reportIDFromRoute);
     const hasNoActionReportID = !!linkedAction && !actionReportID;
     const isActionHidden =
         !!linkedAction && !!actionReportID && !isReportActionVisible(linkedAction, actionReportID, canUserPerformWriteAction(report, isReportArchived), visibleReportActionsData);
