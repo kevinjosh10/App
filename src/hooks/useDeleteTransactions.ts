@@ -14,6 +14,7 @@ import {getIOUActionForTransactionID, isActionableTrackExpense, isMoneyRequestAc
 import {isArchivedReport, isExpenseReport, isInvoiceReport, isIOUReport, isSelfDM} from '@libs/ReportUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 import {getActiveGroupSearchHashes} from '@libs/SearchUIUtils';
+import {isSplitExpenseFrozen} from '@libs/SplitExpenseUtils';
 import {
     getChildTransactions,
     getOriginalTransactionWithSplitInfo,
@@ -129,8 +130,20 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
 
         const originalTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.comment?.originalTransactionID}`];
         const isSelfDMSplit = isSelfDM(report) || (!!selfDMReportID && transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID);
-        const hasMultipleSplits = getChildTransactions(allTransactions, originalTransaction?.transactionID).length > 1;
+        const allChildTransactions = getChildTransactions(allTransactions, originalTransaction?.transactionID);
+        const hasMultipleSplits = allChildTransactions.length > 1;
         if (!shouldRedirectDeleteToSplitExpenseEdit(transaction, originalTransaction, isSelfDMSplit) || (!hasMultipleSplits && isPerDiemRequestTransactionUtils(originalTransaction))) {
+            return undefined;
+        }
+
+        const otherChildTransactions = allChildTransactions.filter((childTransaction) => childTransaction?.transactionID !== transaction.transactionID);
+        const hasEditableSplitExpensesLeft = otherChildTransactions.some((childTransaction) => {
+            const resolvedReportID = childTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? selfDMReportID : childTransaction?.reportID;
+            const currentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${resolvedReportID}`];
+            return !isSplitExpenseFrozen(currentReport) && (currentReport?.statusNum ?? 0) < CONST.REPORT.STATUS_NUM.SUBMITTED;
+        });
+
+        if (!hasEditableSplitExpensesLeft) {
             return undefined;
         }
 
@@ -264,8 +277,9 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 [];
 
             const hasEditableSplitExpensesLeft = childTransactions.some((childTransaction) => {
-                const currentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childTransaction?.reportID}`];
-                return (currentReport?.statusNum ?? 0) < CONST.REPORT.STATUS_NUM.SUBMITTED;
+                const resolvedReportID = childTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? selfDMReportID : childTransaction?.reportID;
+                const currentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${resolvedReportID}`];
+                return !isSplitExpenseFrozen(currentReport) && (currentReport?.statusNum ?? 0) < CONST.REPORT.STATUS_NUM.SUBMITTED;
             });
 
             if (!hasEditableSplitExpensesLeft) {
